@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StegoGuard — Image & PDF Forensics</title>
+  <style>
+    :root {
+      --bg: #e6e7e3;
+      --text-main: #222320;
+      --text-muted: #5c5e58;
+      --accent-blue: #2575fc;
+      --shadow-light: #ffffff;
+      --shadow-dark: #c5c6c2;
+      --border-subtle: rgba(255, 255, 255, 0.5);
+      --danger: #d64545;
+      --warn: #d9822b;
+      --clean: #2e8b57;
+    }
+
+    body.dark {
+      --bg: #1e2024;
+      --text-main: #eceef2;
+      --text-muted: #9aa0aa;
+      --accent-blue: #4c8dff;
+      --shadow-light: #282b30;
+      --shadow-dark: #141619;
+      --border-subtle: rgba(255, 255, 255, 0.05);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text-main);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      padding: 32px 20px 60px;
+      display: flex;
+      justify-content: center;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      color: var(--text-muted);
+      margin-top: 4px;
+      font-size: 0.94rem;
+    }
+
+    /* Tactile Neumorphic Surfaces */
+    .neu-card {
+      background: var(--bg);
+      border-radius: 24px;
+      padding: 24px;
+      border: 1px solid var(--border-subtle);
+      box-shadow: 9px 9px 18px var(--shadow-dark), -9px -9px 18px var(--shadow-light);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .neu-inset {
+      background: var(--bg);
+      border-radius: 16px;
+      box-shadow: inset 5px 5px 10px var(--shadow-dark), inset -5px -5px 10px var(--shadow-light);
+    }
+
+    /* Theme Toggle Switch */
+    .theme-toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .switch-track {
+      width: 54px;
+      height: 28px;
+      border-radius: 999px;
+      padding: 3px;
+      box-shadow: inset 3px 3px 6px var(--shadow-dark), inset -3px -3px 6px var(--shadow-light);
+      position: relative;
+    }
+
+    .switch-knob {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg);
+      box-shadow: 3px 3px 6px var(--shadow-dark), -2px -2px 5px var(--shadow-light);
+      transition: transform 0.22s ease;
+    }
+
+    body.dark .switch-knob { transform: translateX(26px); background: var(--accent-blue); }
+
+    /* Dropzone */
+    .dropzone {
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .dropzone:hover { transform: scale(0.996); }
+    .dropzone input { display: none; }
+    .dropzone strong { color: var(--accent-blue); }
+
+    .actions {
+      margin-top: 18px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+
+    .btn-group { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    .neu-btn {
+      background: var(--bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 10px 22px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-main);
+      cursor: pointer;
+      box-shadow: 5px 5px 10px var(--shadow-dark), -5px -5px 10px var(--shadow-light);
+      transition: box-shadow 0.15s ease, transform 0.1s ease;
+    }
+
+    .neu-btn.primary { color: var(--accent-blue); }
+    .neu-btn.small { padding: 8px 16px; font-size: 0.82rem; color: var(--text-muted); }
+
+    .neu-btn:active {
+      box-shadow: inset 4px 4px 8px var(--shadow-dark), inset -4px -4px 8px var(--shadow-light);
+    }
+
+    .neu-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .file-label { font-size: 0.86rem; color: var(--text-muted); }
+
+    /* Results Layout */
+    .results { display: none; flex-direction: column; gap: 24px; }
+    .results.visible { display: flex; }
+
+    /* Harm Assessment Hero Card */
+    .harm-hero {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    @media (max-width: 650px) {
+      .harm-hero { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+    }
+
+    .gauge-wrap {
+      position: relative;
+      width: 164px;
+      height: 164px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 6px 6px 12px var(--shadow-dark), inset -6px -6px 12px var(--shadow-light);
+    }
+
+    .gauge-wrap svg { transform: rotate(-90deg); width: 146px; height: 146px; }
+    .gauge-bg { fill: none; stroke: rgba(128, 128, 128, 0.15); stroke-width: 11; }
+    .gauge-fill {
+      fill: none;
+      stroke: var(--clean);
+      stroke-width: 11;
+      stroke-linecap: round;
+      stroke-dasharray: 377;
+      stroke-dashoffset: 377;
+      transition: stroke-dashoffset 0.8s ease, stroke 0.4s ease;
+    }
+
+    .gauge-center {
+      position: absolute;
+      text-align: center;
+    }
+
+    .gauge-center .pct { font-size: 1.75rem; font-weight: 800; line-height: 1; }
+    .gauge-center .sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; text-transform: uppercase; }
+
+    .harm-details { display: flex; flex-direction: column; gap: 12px; }
+
+    .harm-pill {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 6px 16px;
+      border-radius: 999px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.02em;
+    }
+
+    @media (max-width: 650px) { .harm-pill { align-self: center; } }
+
+    .harm-box {
+      padding: 14px 16px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .harm-box strong { display: block; font-size: 0.76rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+
+    .meta-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .stat-tile { padding: 14px 16px; }
+    .stat-tile .label { font-size: 0.74rem; color: var(--text-muted); text-transform: uppercase; }
+    .stat-tile .value { font-size: 1.1rem; font-weight: 700; margin-top: 4px; }
+
+    .hash-bar {
+      margin-top: 14px;
+      padding: 11px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      word-break: break-all;
+    }
+
+    /* Interactive Before/After Image Wipe Comparison */
+    .compare-container {
+      position: relative;
+      width: 100%;
+      max-height: 360px;
+      overflow: hidden;
+      border-radius: 16px;
+      margin-top: 14px;
+      background: #111;
+      aspect-ratio: 16 / 9;
+    }
+
+    .compare-container img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    #lsbImg { clip-path: inset(0 50% 0 0); }
+
+    .slider-controls {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    /* Findings */
+    .finding-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      margin-top: 12px;
+      box-shadow: inset 3px 3px 6px var(--shadow-dark), inset -3px -3px 6px var(--shadow-light);
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .badge.High { background: var(--danger); }
+    .badge.Medium { background: var(--warn); }
+    .badge.Low { background: var(--accent-blue); }
+    .badge.Clean { background: var(--clean); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 14px 20px;
+      border-radius: 16px;
+      background: var(--bg);
+      color: var(--text-main);
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      box-shadow: 7px 7px 14px var(--shadow-dark), -7px -7px 14px var(--shadow-light);
+      opacity: 0;
+      transform: translateY(16px);
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>StegoGuard Forensics</h1>
+        <p>Static steganography, hidden-payload & harm assessment engine for Images and PDFs.</p>
+      </div>
+      <div class="theme-toggle" id="themeToggle">
+        <span>Dark Matte</span>
+        <div class="switch-track"><div class="switch-knob"></div></div>
+      </div>
+    </header>
+
+    <section class="neu-card">
+      <div class="neu-inset dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.bmp,.pdf" />
+        <p>Drag & drop a suspicious file here, or <strong>browse</strong></p>
+        <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 6px;">PNG, JPG, BMP, PDF • Max 10 MB • Safe static inspection</p>
+      </div>
+      <div class="actions">
+        <div class="btn-group">
+          <button class="neu-btn primary" id="scanBtn" disabled>Analyze File</button>
+          <span class="file-label" id="fileLabel">No file selected</span>
+        </div>
+        <div class="btn-group">
+          <button class="neu-btn small" id="samplePngBtn">Test Hidden-Payload PNG</button>
+          <button class="neu-btn small" id="samplePdfBtn">Test Malicious PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="results" id="results">
+      <div class="neu-card">
+        <div class="harm-hero">
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 140 140">
+              <circle class="gauge-bg" cx="70" cy="70" r="60" />
+              <circle class="gauge-fill" id="gaugeFill" cx="70" cy="70" r="60" />
+            </svg>
+            <div class="gauge-center">
+              <div class="pct" id="scoreVal">0%</div>
+              <div class="sub">Harm Score</div>
+            </div>
+          </div>
+
+          <div class="harm-details">
+            <span class="harm-pill" id="harmPill">Safe</span>
+            <div class="neu-inset harm-box">
+              <strong>How Harmful Is It?</strong>
+              <span id="impactVal">—</span>
+            </div>
+            <div class="neu-inset harm-box">
+              <strong>Recommended Action</strong>
+              <span id="recVal">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="meta-row">
+          <div class="neu-inset stat-tile">
+            <div class="label">File Name</div>
+            <div class="value" id="nameVal" style="font-size:0.95rem; word-break:break-word;">—</div>
+          </div>
+          <div class="neu-inset stat-tile">
+            <div class="label">File Type</div>
+            <div class="value" id="typeVal">—</div>
+          </div>
+          <div class="neu-inset stat-tile">
+            <div class="label">Entropy</div>
+            <div class="value" id="entropyVal">—</div>
+          </div>
+          <div class="neu-inset stat-tile">
+            <div class="label">File Size</div>
+            <div class="value" id="sizeVal">—</div>
+          </div>
+        </div>
+
+        <div class="neu-inset hash-bar">
+          <span id="hashBar">SHA-256: —</span>
+          <button class="neu-btn small" id="copyHashBtn">Copy</button>
+        </div>
+      </div>
+
+      <div class="neu-card" id="previewCard" style="display: none;">
+        <h3>Interactive Bit-Plane Reveal (LSB Noise vs Original)</h3>
+        <div class="compare-container">
+          <img id="origImg" alt="Original preview" />
+          <img id="lsbImg" alt="LSB noise preview" />
+        </div>
+        <div class="slider-controls">
+          <span class="file-label">Original</span>
+          <input type="range" id="wipeSlider" min="0" max="100" value="50" />
+          <span class="file-label">LSB Bit-Plane</span>
+        </div>
+      </div>
+
+      <div class="neu-card">
+        <h3>Detailed Forensic Findings</h3>
+        <div id="findingsList"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Analysis complete</div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const scanBtn = document.getElementById('scanBtn');
+    const fileLabel = document.getElementById('fileLabel');
+    const results = document.getElementById('results');
+    const wipeSlider = document.getElementById('wipeSlider');
+    const lsbImg = document.getElementById('lsbImg');
+    const toast = document.getElementById('toast');
+
+    let selectedFile = null;
+    let currentHash = '';
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2600);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+    });
+
+    wipeSlider.addEventListener('input', (e) => {
+      const val = e.target.value;
+      lsbImg.style.clipPath = `inset(0 ${100 - val}% 0 0)`;
+    });
+
+    document.getElementById('copyHashBtn').addEventListener('click', () => {
+      if (!currentHash) return;
+      navigator.clipboard.writeText(currentHash);
+      showToast('SHA-256 hash copied');
+    });
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => e.preventDefault());
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) setFile(fileInput.files[0]);
+    });
+
+    function setFile(file) {
+      selectedFile = file;
+      fileLabel.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      scanBtn.disabled = false;
+    }
+
+    function renderReport(data) {
+      const score = data.risk_score;
+      const circumference = 377;
+      const offset = circumference - (score / 100) * circumference;
+
+      const gaugeFill = document.getElementById('gaugeFill');
+      gaugeFill.style.stroke = data.harm_color;
+      gaugeFill.style.strokeDashoffset = offset;
+
+      document.getElementById('scoreVal').textContent = `${score}%`;
+      const pill = document.getElementById('harmPill');
+      pill.textContent = data.harm_level;
+      pill.style.background = data.harm_color;
+
+      document.getElementById('impactVal').textContent = data.impact;
+      document.getElementById('recVal').textContent = data.recommendation;
+      document.getElementById('nameVal').textContent = data.filename;
+      document.getElementById('typeVal').textContent = data.file_type;
+      document.getElementById('entropyVal').textContent = data.entropy;
+      document.getElementById('sizeVal').textContent = `${data.size_kb} KB`;
+
+      currentHash = data.sha256;
+      document.getElementById('hashBar').textContent = `SHA-256: ${data.sha256}`;
+
+      const previewCard = document.getElementById('previewCard');
+      if (data.file_type === 'Image') {
+        previewCard.style.display = 'block';
+        document.getElementById('origImg').src = data.original_preview;
+        lsbImg.src = data.lsb_preview;
+        wipeSlider.value = 50;
+        lsbImg.style.clipPath = 'inset(0 50% 0 0)';
+      } else {
+        previewCard.style.display = 'none';
+      }
+
+      const list = document.getElementById('findingsList');
+      list.innerHTML = data.findings.map(f => `
+        <div class="finding-row">
+          <span class="badge ${f.severity}">${f.severity}</span>
+          <div>
+            <strong>${f.title}</strong>
+            <p class="file-label" style="margin-top:4px;">${f.detail}</p>
+          </div>
+        </div>
+      `).join('');
+
+      results.classList.add('visible');
+      showToast(`Scan complete — ${data.harm_level} (${score}%)`);
+    }
+
+    scanBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      scanBtn.disabled = true;
+      scanBtn.textContent = 'Analyzing...';
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/api/analyze', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Analysis failed');
+        renderReport(data);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        scanBtn.disabled = false;
+        scanBtn.textContent = 'Analyze File';
+      }
+    });
+
+    async function runSample(endpoint) {
+      try {
+        const res = await fetch(endpoint);
+        const data = await res.json();
+        renderReport(data);
+      } catch (err) {
+        showToast('Failed to load sample');
+      }
+    }
+
+    document.getElementById('samplePngBtn').addEventListener('click', () => runSample('/api/sample/stego-png'));
+    document.getElementById('samplePdfBtn').addEventListener('click', () => runSample('/api/sample/malicious-pdf'));
+  </script>
+</body>
+</html>
